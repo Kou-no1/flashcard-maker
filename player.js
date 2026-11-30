@@ -254,5 +254,5 @@
     }
   }
 
-  window.FlashPlayer = { start };
+  window.FlashPlayer = { start, stop: () => closePrevious?.() };
 })();

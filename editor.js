@@ -28,6 +28,138 @@
   const deckName = byId("deck-name");
   let openedDeck = null;
   const libraryStatus = byId("library-status");
+  const syncStatus = byId("sync-status");
+  let cloud = null;
+  let cloudRecords = [];
+  let migratedIds = new Set();
+  let cloudReady = false;
+  let stopWatching;
+  let localDraft;
+  let cloudBusy = false;
+
+  function entriesToMigrate() {
+    return readLibrary()
+      .map(record => ({ id: "local-" + record.key.slice(storagePrefix.length), record }))
+      .filter(({ id }) => !migratedIds.has(id));
+  }
+
+  function renderMigration() {
+    const panel = byId("sync-migration");
+    let count = 0;
+    if (cloud && cloudReady) {
+      try { count = entriesToMigrate().length; } catch { /* Local storage is unavailable. */ }
+    }
+    panel.hidden = !count;
+    byId("migration-description").textContent =
+      "このブラウザーにある教材 " + count + " 件を同期に追加できます。追加すると、名前・カード・再生設定がGoogleアカウントの保存先にコピーされます。";
+    byId("migrate-decks").disabled = cloudBusy;
+  }
+
+  function showSession(session) {
+    if (session === cloud) return;
+    window.FlashPlayer.stop();
+    if (!cloud && session) {
+      localDraft = { text: source.value, settings: playbackSettings(), record: openedDeck };
+    }
+    stopWatching?.();
+    cloud = session;
+    cloudRecords = [];
+    migratedIds = new Set();
+    cloudReady = false;
+    cloudBusy = false;
+    const draft = session ? null : localDraft;
+    if (!session) localDraft = null;
+    if (saveDialog.open) saveDialog.close();
+    openedDeck = draft?.record || null;
+    source.value = draft?.text || "";
+    applySettings(draft?.settings || { speed: "3", order: "input", answer: "manual" });
+    fileVersion++;
+    workbook = pending = null;
+    byId("workbook-options").hidden = true;
+    byId("file-name").textContent = "ここにファイルをドロップ";
+    byId("excel-status").textContent = "";
+    byId("paste-error").hidden = true;
+    byId("saved-message").textContent = "";
+    libraryStatus.textContent = "";
+    byId("google-login").hidden = Boolean(session);
+    byId("google-logout").hidden = !session;
+    byId("sync-location").textContent = session
+      ? (session.email ? session.email + " に同期します。" : "Googleアカウントに同期します。")
+      : "このブラウザーに保存しています。ログインすると、教材をGoogleアカウントごとにクラウドへ保存します。";
+    syncStatus.textContent = session ? "同期した教材を読み込んでいます…" : "";
+    changeTab("text");
+    renderLibrary();
+    if (session) {
+      stopWatching = session.watch((records, ids, online) => {
+        if (cloud !== session) return;
+        cloudRecords = records;
+        migratedIds = ids;
+        cloudReady = online;
+        syncStatus.textContent = online ? "同期中" : "接続を待っています。クラウドへの保存は接続後にできます。";
+        refresh();
+        renderLibrary();
+      }, () => {
+        if (cloud !== session) return;
+        cloudReady = false;
+        syncStatus.textContent = "同期した教材を読み込めません。ログインし直してください。";
+        refresh();
+        renderLibrary();
+      });
+    }
+  }
+
+  async function enableSync() {
+    const config = window.FlashcardFirebaseConfig;
+    if (!config?.projectId || !config.apiKey || !config.authDomain ||
+        !window.isSecureContext || location.protocol === "file:") return;
+    byId("sync-panel").hidden = false;
+    const login = byId("google-login");
+    const logout = byId("google-logout");
+    try {
+      const { connect } = await import("./cloud-sync.mjs");
+      const account = connect(config, showSession);
+      login.disabled = false;
+      login.onclick = async () => {
+        login.disabled = true;
+        syncStatus.textContent = "";
+        try {
+          await account.signIn();
+        } catch (error) {
+          if (error.code !== "auth/popup-closed-by-user") syncStatus.textContent = "Googleでログインできませんでした。もう一度お試しください。";
+        } finally {
+          login.disabled = false;
+        }
+      };
+      logout.onclick = async () => {
+        logout.disabled = true;
+        try { await account.signOut(); }
+        catch { syncStatus.textContent = "ログアウトできませんでした。もう一度お試しください。"; }
+        finally { logout.disabled = false; }
+      };
+    } catch {
+      syncStatus.textContent = "同期機能を読み込めません。このブラウザーへの保存は利用できます。";
+    }
+  }
+
+  byId("migrate-decks").onclick = async () => {
+    const session = cloud;
+    if (!session || !cloudReady || cloudBusy) return;
+    try {
+      const entries = entriesToMigrate();
+      if (!entries.length || !window.confirm(entries.length + "件の教材をこのGoogleアカウントにコピーして同期しますか？")) return;
+      cloudBusy = true;
+      renderMigration();
+      await session.migrate(entries);
+      if (cloud === session) libraryStatus.textContent = "このブラウザーの教材を同期に追加しました。";
+    } catch (error) {
+      if (cloud === session) libraryStatus.textContent = "教材の追加を完了できませんでした。残りの教材をもう一度追加できます。 " + error.message;
+    } finally {
+      if (cloud === session) {
+        cloudBusy = false;
+        renderMigration();
+      }
+    }
+  };
 
   function playbackSettings() {
     return {
@@ -125,17 +257,25 @@
     const input = event.currentTarget;
     const file = input.files[0];
     if (!file) return;
+    const session = cloud;
     input.disabled = true;
     libraryStatus.textContent = "教材ファイルを読み込んでいます…";
     try {
       const records = readDeckFile(await file.text());
-      importDecks(records);
+      if (cloud !== session) return;
+      if (session) {
+        if (!cloudReady) throw new Error("接続が戻ってから教材を読み込んでください。");
+        await session.addFiles(records);
+      } else {
+        importDecks(records);
+      }
+      if (cloud !== session) return;
       libraryStatus.textContent = records.length === 1
         ? "「" + records[0].name + "」を新しい教材として追加しました。"
         : records.length + "件の教材を追加しました。";
       renderLibrary();
     } catch (error) {
-      libraryStatus.textContent = error instanceof DOMException
+      if (cloud === session) libraryStatus.textContent = error instanceof DOMException
         ? "ファイルを保存できませんでした。ファイルの場所やブラウザーの保存設定を確認してください。"
         : error.message;
     } finally {
@@ -164,7 +304,7 @@
   const exportLibrary = byId("export-library");
   exportLibrary.addEventListener("click", () => {
     try {
-      const decks = readLibrary().map(({ name, text, settings }) => ({ name, text, settings }));
+      const decks = (cloud ? cloudRecords : readLibrary()).map(({ name, text, settings }) => ({ name, text, settings }));
       if (!decks.length) {
         renderLibrary();
         return;
@@ -180,11 +320,12 @@
     list.replaceChildren();
     let records = [];
     try {
-      records = readLibrary();
+      records = cloud ? cloudRecords : readLibrary();
     } catch {
       libraryStatus.textContent = "このブラウザーでは教材の保存領域を利用できません。";
     }
     exportLibrary.disabled = !records.length;
+    renderMigration();
     byId("library-empty").hidden = records.length > 0;
     for (const record of records) {
       const item = document.createElement("li");
@@ -212,10 +353,17 @@
       remove.className = "secondary-action";
       remove.textContent = "削除";
       remove.setAttribute("aria-label", record.name + "を削除");
-      remove.onclick = () => {
+      const session = cloud;
+      remove.disabled = Boolean(session && !cloudReady);
+      remove.onclick = async () => {
         if (!window.confirm("「" + record.name + "」を保存した教材から削除しますか？")) return;
         try {
-          if (localStorage.getItem(record.key) !== record.raw) {
+          if (session) {
+            await session.remove(record);
+            if (cloud !== session) return;
+            if (openedDeck?.key === record.key) openedDeck = null;
+            libraryStatus.textContent = "「" + record.name + "」を削除しました。";
+          } else if (localStorage.getItem(record.key) !== record.raw) {
             libraryStatus.textContent = "別のタブで教材が変更されました。一覧を確認してください。";
           } else {
             localStorage.removeItem(record.key);
@@ -224,8 +372,8 @@
           }
           renderLibrary();
           byId("library").focus({ preventScroll: true });
-        } catch {
-          libraryStatus.textContent = "教材を削除できませんでした。";
+        } catch (error) {
+          if (cloud === session) libraryStatus.textContent = session ? error.message : "教材を削除できませんでした。";
         }
       };
       const actions = document.createElement("div");
@@ -242,16 +390,20 @@
     if (changed && !window.confirm("今の入力に保存していない変更があります。教材を開きますか？")) return;
     openedDeck = record;
     source.value = record.text;
-    for (const setting of ["speed", "order"]) {
-      const radio = Array.from(document.getElementsByName(setting)).find(input => input.value === record.settings[setting]);
-      if (radio) radio.checked = true;
-    }
-    const answer = byId("answer-mode");
-    if (Array.from(answer.options).some(option => option.value === record.settings.answer)) answer.value = record.settings.answer;
+    applySettings(record.settings);
     byId("paste-error").hidden = true;
     changeTab("text");
     libraryStatus.textContent = "「" + record.name + "」を開きました。";
     source.focus();
+  }
+
+  function applySettings(settings) {
+    for (const setting of ["speed", "order"]) {
+      const radio = Array.from(document.getElementsByName(setting)).find(input => input.value === settings[setting]);
+      if (radio) radio.checked = true;
+    }
+    const answer = byId("answer-mode");
+    if (Array.from(answer.options).some(option => option.value === settings.answer)) answer.value = settings.answer;
   }
 
   function updatingDeck() {
@@ -272,26 +424,38 @@
   };
   deckName.addEventListener("input", updateSaveLabel);
   byId("cancel-save").onclick = () => saveDialog.close();
-  byId("save-form").addEventListener("submit", event => {
+  byId("save-form").addEventListener("submit", async event => {
     event.preventDefault();
     const name = deckName.value.trim();
     if (!name) {
       byId("save-error").textContent = "教材名を入力してください。";
       return;
     }
+    const submit = byId("confirm-save");
+    if (submit.disabled) return;
+    const session = cloud;
+    submit.disabled = true;
     try {
       const update = updatingDeck();
       const key = update ? openedDeck.key : storagePrefix + crypto.randomUUID();
-      if (update && localStorage.getItem(key) !== openedDeck.raw) {
+      if (!session && update && localStorage.getItem(key) !== openedDeck.raw) {
         byId("save-error").textContent = "別のタブで教材が変更されました。別の名前で保存できます。";
         return;
       }
-      openedDeck = storeDeck(key, name, source.value, playbackSettings(), deck.cards.length);
+      const record = { name, text: source.value, settings: playbackSettings(), count: deck.cards.length };
+      if (session && !cloudReady) throw new Error("接続が戻ってから教材を保存してください。");
+      const saved = session ? await session.save(record, update ? openedDeck : null)
+        : storeDeck(key, name, record.text, record.settings, record.count);
+      if (cloud !== session) return;
+      openedDeck = saved;
       saveDialog.close();
       byId("saved-message").textContent = "「" + name + "」を保存しました。";
       renderLibrary();
-    } catch {
-      byId("save-error").textContent = "教材を保存できませんでした。ブラウザーの保存設定や空き容量を確認してください。";
+    } catch (error) {
+      if (cloud === session) byId("save-error").textContent = session ? error.message
+        : "教材を保存できませんでした。ブラウザーの保存設定や空き容量を確認してください。";
+    } finally {
+      submit.disabled = false;
     }
   });
   window.addEventListener("storage", event => {
@@ -338,7 +502,7 @@
       list.append(items);
     }
     start.disabled = mode !== "text" || !deck.cards.length || Boolean(deck.errors.length);
-    byId("save-deck").disabled = start.disabled;
+    byId("save-deck").disabled = start.disabled || Boolean(cloud && !cloudReady);
     renderPreview();
   }
 
@@ -504,4 +668,5 @@
   });
   refresh();
   renderLibrary();
+  enableSync();
 })();

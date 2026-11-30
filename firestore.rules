@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid &&
+        request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function isDeck(data) {
+      return data.keys().hasOnly(['name', 'text', 'settings', 'count', 'updated', 'revision']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 80 &&
+        data.text is string && data.text.size() > 0 && data.text.size() <= 800000 &&
+        data.count is int && data.count > 0 &&
+        data.updated == request.time &&
+        data.revision is string && data.revision.size() == 36 &&
+        data.settings is map && data.settings.keys().hasOnly(['speed', 'order', 'answer']) &&
+        data.settings.speed in ['manual', '2', '3', '5'] &&
+        data.settings.order in ['input', 'random'] &&
+        data.settings.answer in ['manual', '1', '2', '3', 'hidden'];
+    }
+
+    match /flashcardUsers/{uid}/decks/{deckId} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && isDeck(request.resource.data);
+      allow update: if isOwner(uid) && !('deleted' in resource.data) &&
+        (isDeck(request.resource.data) ||
+          (deckId.matches('local-.*') && request.resource.data == {'deleted': true}));
+      allow delete: if isOwner(uid) && !deckId.matches('local-.*');
+    }
+  }
+}
