@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="player.css">
   <script defer src="input.js"></script>
   <script defer src="player.js"></script>
+  <script defer src="firebase-config.js"></script>
   <script defer src="editor.js"></script>
 </head>
 <body>
@@ -107,6 +108,16 @@
       </section>
       <section id="library" class="panel settings-panel" aria-labelledby="library-heading" tabindex="-1">
         <div class="panel-title"><span class="title-icon"><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg></span><h2 id="library-heading">保存した教材</h2></div>
+        <div class="sync-panel" id="sync-panel" hidden>
+          <p id="sync-location" class="field-hint">このブラウザーに保存しています。ログインすると、教材をGoogleアカウントごとにクラウドへ保存します。</p>
+          <button type="button" class="secondary-action" id="google-login" disabled>Googleでログインして同期</button>
+          <button type="button" class="secondary-action" id="google-logout" hidden>ログアウト</button>
+          <p id="sync-status" class="small" role="status"></p>
+          <div id="sync-migration" hidden>
+            <p id="migration-description" class="field-hint"></p>
+            <button type="button" class="secondary-action" id="migrate-decks">確認して追加</button>
+          </div>
+        </div>
         <div class="library-transfer">
           <p class="field-hint">別の端末へ移すときは、保存した教材を1つずつ、またはまとめて書き出せます。</p>
           <div class="deck-actions">

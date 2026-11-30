@@ -112,6 +112,8 @@ select:disabled { background-color: #f8f8fa; color: #777183; }
 .library-transfer .deck-actions { margin-block: 4px; }
 .app-footer { padding-block: 0 20px; font-size: .85rem; }
 .app-footer a { color: var(--muted); }
+.sync-panel { padding: 10px 14px; background: var(--soft); border-radius: 9px; margin-bottom: 10px; overflow-wrap: anywhere; }
+#sync-status:not(:empty), #sync-migration:not([hidden]) { margin-top: 8px; }
 .deck-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 480px) {
   .library-list li { flex-wrap: wrap; }
