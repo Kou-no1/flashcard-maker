@@ -54,7 +54,7 @@
             </div>
             <p id="paste-error" class="errors" role="alert" hidden></p>
             <div class="examples"><span>入力例</span><button type="button" data-sample="kanji">漢字</button><button type="button" data-sample="math">九九</button><button type="button" data-sample="places">地名</button><button type="button" data-sample="science">理科</button></div>
-            <p id="retention" class="muted small">繰り返し使う一覧は、元のメモや表に保存してください。</p>
+            <p id="retention" class="muted small">繰り返し使う一覧は「教材を保存」で残せます。</p>
           </div>
           <div id="excel-pane" role="tabpanel" aria-labelledby="excel-tab" hidden>
             <p class="field-label">Excelから取り込む</p>
@@ -89,6 +89,8 @@
             <button id="preview-next" class="round-btn" type="button" aria-label="次のカードをプレビュー"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
           </div>
           <button type="button" class="start-btn" id="start" disabled><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>全画面で開始</button>
+          <div class="library-actions"><button type="button" class="secondary-action" id="save-deck" disabled>教材を保存</button><a href="#library">保存した教材</a></div>
+          <p id="saved-message" role="status" class="muted small"></p>
         </section>
       </div>
       <section class="panel settings-panel" aria-labelledby="settings-heading">
@@ -103,9 +105,25 @@
           <div><label class="field-label" for="answer-mode">答えを出すタイミング</label><select id="answer-mode" aria-describedby="answer-hint"><option value="manual">先生の操作</option><option value="1">1秒後</option><option value="2">2秒後</option><option value="3">3秒後</option><option value="hidden">表示しない</option></select><p id="answer-hint" class="muted small">答え付きのカードがあるときに使えます。</p></div>
         </div>
       </section>
+      <section id="library" class="panel settings-panel" aria-labelledby="library-heading" tabindex="-1">
+        <div class="panel-title"><span class="title-icon"><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg></span><h2 id="library-heading">保存した教材</h2></div>
+        <p class="field-hint">このブラウザーに保存します。閲覧データを消すと、保存した教材も消えます。</p>
+        <p id="library-status" role="status" class="small"></p>
+        <p id="library-empty" class="muted small">保存した教材はまだありません。</p>
+        <ul id="library-list" class="library-list"></ul>
+      </section>
     </div>
   </main>
   <section id="player" hidden></section>
+  <dialog id="save-dialog" aria-labelledby="save-title">
+    <div class="dialog-header"><h2 id="save-title">教材を保存</h2></div>
+    <form id="save-form">
+      <label class="field-label" for="deck-name">教材名</label>
+      <input id="deck-name" required maxlength="80" placeholder="例：九九の練習">
+      <p id="save-error" role="alert" class="small"></p>
+      <div class="save-actions"><button type="button" class="secondary-action" id="cancel-save">キャンセル</button><button type="submit" class="secondary-action" id="confirm-save">保存</button></div>
+    </form>
+  </dialog>
   <dialog id="guide" aria-labelledby="guide-title"><div class="dialog-header"><h2 id="guide-title">使い方</h2><button type="button" class="round-btn" id="close-help" aria-label="閉じる"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div>
     <ol class="guide-list"><li><strong>言葉を用意する</strong><p>1行にひとつの言葉を書きます。答えを付けるときは「湖｜みずうみ」のように入力するか、Excelの問題と答えの2列を貼り付けます。</p></li><li><strong>カードを確かめる</strong><p>プレビューで問題と答えを確認します。Excelブックは「Excelファイル」からシートを選んで取り込めます。</p></li><li><strong>教室に映す</strong><p>速さ・順番・答えのタイミングを選び、「全画面で開始」を押します。投影中は左右の矢印で前後へ、Enterで答えを表示、Spaceで一時停止・再開できます。</p></li></ol>
   </dialog>

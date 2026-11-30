@@ -21,6 +21,147 @@
   let pending = null;
   let fileVersion = 0;
   let excelLibrary;
+  const storagePrefix = "manabitane.flashcard-maker.deck.v1.";
+  const saveDialog = byId("save-dialog");
+  const deckName = byId("deck-name");
+  let openedDeck = null;
+  const libraryStatus = byId("library-status");
+
+  function playbackSettings() {
+    return {
+      speed: document.querySelector('input[name="speed"]:checked').value,
+      order: document.querySelector('input[name="order"]:checked').value,
+      answer: byId("answer-mode").value,
+    };
+  }
+
+  function renderLibrary() {
+    const list = byId("library-list");
+    list.replaceChildren();
+    const records = [];
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (!key.startsWith(storagePrefix)) continue;
+        const raw = localStorage.getItem(key);
+        try {
+          const record = JSON.parse(raw);
+          if (typeof record?.name === "string" && typeof record.text === "string" && record.settings) {
+            records.push({ ...record, key, raw });
+          }
+        } catch {
+          // A single unreadable record should not hide the other decks.
+        }
+      }
+    } catch {
+      libraryStatus.textContent = "このブラウザーでは教材の保存領域を利用できません。";
+    }
+    records.sort((a, b) => b.updated - a.updated);
+    byId("library-empty").hidden = records.length > 0;
+    for (const record of records) {
+      const item = document.createElement("li");
+      const label = document.createElement("span");
+      const name = document.createElement("strong");
+      const count = document.createElement("span");
+      name.textContent = record.name;
+      count.className = "muted small";
+      count.textContent = record.count + "枚";
+      label.append(name, count);
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "secondary-action";
+      open.textContent = "開く";
+      open.setAttribute("aria-label", record.name + "を開く");
+      open.onclick = () => openSavedDeck(record);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "secondary-action";
+      remove.textContent = "削除";
+      remove.setAttribute("aria-label", record.name + "を削除");
+      remove.onclick = () => {
+        if (!window.confirm("「" + record.name + "」を保存した教材から削除しますか？")) return;
+        try {
+          if (localStorage.getItem(record.key) !== record.raw) {
+            libraryStatus.textContent = "別のタブで教材が変更されました。一覧を確認してください。";
+          } else {
+            localStorage.removeItem(record.key);
+            if (openedDeck?.key === record.key) openedDeck = null;
+            libraryStatus.textContent = "「" + record.name + "」を削除しました。";
+          }
+          renderLibrary();
+          byId("library").focus({ preventScroll: true });
+        } catch {
+          libraryStatus.textContent = "教材を削除できませんでした。";
+        }
+      };
+      item.append(label, open, remove);
+      list.append(item);
+    }
+  }
+
+  function openSavedDeck(record) {
+    const changed = source.value.trim() && (source.value !== openedDeck?.text ||
+      JSON.stringify(playbackSettings()) !== JSON.stringify(openedDeck?.settings));
+    if (changed && !window.confirm("今の入力に保存していない変更があります。教材を開きますか？")) return;
+    openedDeck = record;
+    source.value = record.text;
+    for (const setting of ["speed", "order"]) {
+      const radio = Array.from(document.getElementsByName(setting)).find(input => input.value === record.settings[setting]);
+      if (radio) radio.checked = true;
+    }
+    const answer = byId("answer-mode");
+    if (Array.from(answer.options).some(option => option.value === record.settings.answer)) answer.value = record.settings.answer;
+    byId("paste-error").hidden = true;
+    changeTab("text");
+    libraryStatus.textContent = "「" + record.name + "」を開きました。";
+    source.focus();
+  }
+
+  function updatingDeck() {
+    return openedDeck && deckName.value.trim() === openedDeck.name;
+  }
+
+  function updateSaveLabel() {
+    byId("confirm-save").textContent = updatingDeck() ? "上書き保存" : "新しく保存";
+    byId("save-error").textContent = "";
+  }
+
+  byId("save-deck").onclick = () => {
+    deckName.value = openedDeck?.name || "";
+    updateSaveLabel();
+    saveDialog.showModal();
+    deckName.focus();
+    deckName.select();
+  };
+  deckName.addEventListener("input", updateSaveLabel);
+  byId("cancel-save").onclick = () => saveDialog.close();
+  byId("save-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const name = deckName.value.trim();
+    if (!name) {
+      byId("save-error").textContent = "教材名を入力してください。";
+      return;
+    }
+    try {
+      const update = updatingDeck();
+      const key = update ? openedDeck.key : storagePrefix + crypto.randomUUID();
+      if (update && localStorage.getItem(key) !== openedDeck.raw) {
+        byId("save-error").textContent = "別のタブで教材が変更されました。別の名前で保存できます。";
+        return;
+      }
+      const record = { name, text: source.value, settings: playbackSettings(), count: deck.cards.length, updated: Date.now() };
+      const raw = JSON.stringify(record);
+      localStorage.setItem(key, raw);
+      openedDeck = { ...record, key, raw };
+      saveDialog.close();
+      byId("saved-message").textContent = "「" + name + "」を保存しました。";
+      renderLibrary();
+    } catch {
+      byId("save-error").textContent = "教材を保存できませんでした。ブラウザーの保存設定や空き容量を確認してください。";
+    }
+  });
+  window.addEventListener("storage", event => {
+    if (event.key === null || event.key.startsWith(storagePrefix)) renderLibrary();
+  });
 
   function renderPreview() {
     const cards = mode === "excel" ? pending?.parsed.cards || [] : deck.cards;
@@ -62,6 +203,7 @@
       list.append(items);
     }
     start.disabled = mode !== "text" || !deck.cards.length || Boolean(deck.errors.length);
+    byId("save-deck").disabled = start.disabled;
     renderPreview();
   }
 
@@ -212,11 +354,7 @@
   start.addEventListener("click", () => {
     if (start.disabled) return;
     byId("editor").hidden = true;
-    window.FlashPlayer.start(deck.cards, {
-      speed: document.querySelector('input[name="speed"]:checked').value,
-      order: document.querySelector('input[name="order"]:checked').value,
-      answer: byId("answer-mode").value,
-    }, () => {
+    window.FlashPlayer.start(deck.cards, playbackSettings(), () => {
       byId("editor").hidden = false;
       start.focus({ preventScroll: true });
     });
@@ -230,4 +368,5 @@
     if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) guide.close();
   });
   refresh();
+  renderLibrary();
 })();
