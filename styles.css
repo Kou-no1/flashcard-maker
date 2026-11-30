@@ -109,7 +109,7 @@ select:disabled { background-color: #f8f8fa; color: #777183; }
 .library-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .library-list .small { display: block; }
 .library-transfer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; }
-.library-transfer .file-picker { margin-block: 4px; }
+.library-transfer .deck-actions { margin-block: 4px; }
 .deck-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 480px) {
   .library-list li { flex-wrap: wrap; }

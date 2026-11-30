@@ -23,6 +23,7 @@
   let excelLibrary;
   const storagePrefix = "manabitane.flashcard-maker.deck.v1.";
   const fileFormat = "manabitane.flashcard-maker";
+  const libraryFormat = fileFormat + ".library";
   const saveDialog = byId("save-dialog");
   const deckName = byId("deck-name");
   let openedDeck = null;
@@ -36,8 +37,8 @@
     };
   }
 
-  function storeDeck(key, name, text, settings, count) {
-    const record = { name, text, settings, count, updated: Date.now() };
+  function storeDeck(key, name, text, settings, count, updated = Date.now()) {
+    const record = { name, text, settings, count, updated };
     const raw = JSON.stringify(record);
     localStorage.setItem(key, raw);
     return { ...record, key, raw };
@@ -46,11 +47,16 @@
   function exportDeck(record) {
     const { name, text, settings } = record;
     const payload = { format: fileFormat, version: 1, name, text, settings };
+    const filename = "教材-" + name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_") + ".flashcard.json";
+    downloadFile(payload, filename);
+  }
+
+  function downloadFile(payload, filename) {
     const file = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(file);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "教材-" + name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_") + ".flashcard.json";
+    link.download = filename;
     document.body.append(link);
     link.click();
     link.remove();
@@ -64,14 +70,28 @@
     } catch {
       throw new Error("ファイルを読み取れません。書き出した .flashcard.json ファイルを選んでください。");
     }
-    if (data?.format !== fileFormat) {
+    if (data?.format !== fileFormat && data?.format !== libraryFormat) {
       throw new Error("フラッシュ型教材メーカーで書き出したファイルを選んでください。");
     }
     if (data.version !== 1) {
       throw new Error("この形式には対応していません。書き出したブラウザーで教材を開き、もう一度書き出してください。");
     }
-    const name = typeof data.name === "string" ? data.name.trim() : "";
-    const { speed, order, answer } = data.settings ?? {};
+    if (data.format === fileFormat) return [validateDeck(data)];
+    if (!Array.isArray(data.decks) || !data.decks.length) {
+      throw new Error("このファイルには読み込める教材がありません。");
+    }
+    return data.decks.map((record, index) => {
+      try {
+        return validateDeck(record);
+      } catch (error) {
+        throw new Error("ファイル内の" + (index + 1) + "件目の教材を読み込めません。 " + error.message);
+      }
+    });
+  }
+
+  function validateDeck(data) {
+    const name = typeof data?.name === "string" ? data.name.trim() : "";
+    const { speed, order, answer } = data?.settings ?? {};
     if (!name || name.length > 80 || typeof data.text !== "string" ||
         !["manual", "2", "3", "5"].includes(speed) ||
         !["input", "random"].includes(order) ||
@@ -85,6 +105,22 @@
     return { name, text: data.text, settings: { speed, order, answer }, count: cards.length };
   }
 
+  function importDecks(records) {
+    const addedKeys = [];
+    const now = Date.now();
+    try {
+      for (const [index, { name, text, settings, count }] of records.entries()) {
+        const key = storagePrefix + crypto.randomUUID();
+        storeDeck(key, name, text, settings, count, now - index);
+        addedKeys.push(key);
+      }
+    } catch (error) {
+      // Undo this import if a later record exceeds the browser's storage quota.
+      for (const key of addedKeys) localStorage.removeItem(key);
+      throw error;
+    }
+  }
+
   byId("deck-file").addEventListener("change", async event => {
     const input = event.currentTarget;
     const file = input.files[0];
@@ -92,9 +128,11 @@
     input.disabled = true;
     libraryStatus.textContent = "教材ファイルを読み込んでいます…";
     try {
-      const { name, text, settings, count } = readDeckFile(await file.text());
-      storeDeck(storagePrefix + crypto.randomUUID(), name, text, settings, count);
-      libraryStatus.textContent = "「" + name + "」を新しい教材として追加しました。";
+      const records = readDeckFile(await file.text());
+      importDecks(records);
+      libraryStatus.textContent = records.length === 1
+        ? "「" + records[0].name + "」を新しい教材として追加しました。"
+        : records.length + "件の教材を追加しました。";
       renderLibrary();
     } catch (error) {
       libraryStatus.textContent = error instanceof DOMException
@@ -106,27 +144,47 @@
     }
   });
 
+  function readLibrary() {
+    const records = [];
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(storagePrefix)) continue;
+      const raw = localStorage.getItem(key);
+      try {
+        const record = JSON.parse(raw);
+        if (typeof record?.name === "string" && typeof record.text === "string" && record.settings) {
+          records.push({ ...record, key, raw });
+        }
+      } catch {
+        // A single unreadable record should not hide the other decks.
+      }
+    }
+    return records.sort((a, b) => b.updated - a.updated);
+  }
+
+  const exportLibrary = byId("export-library");
+  exportLibrary.addEventListener("click", () => {
+    try {
+      const decks = readLibrary().map(({ name, text, settings }) => ({ name, text, settings }));
+      if (!decks.length) {
+        renderLibrary();
+        return;
+      }
+      downloadFile({ format: libraryFormat, version: 1, decks }, "フラッシュ教材-一括バックアップ.flashcard.json");
+    } catch {
+      libraryStatus.textContent = "教材を書き出せませんでした。";
+    }
+  });
+
   function renderLibrary() {
     const list = byId("library-list");
     list.replaceChildren();
-    const records = [];
+    let records = [];
     try {
-      for (const key of Object.keys(localStorage)) {
-        if (!key.startsWith(storagePrefix)) continue;
-        const raw = localStorage.getItem(key);
-        try {
-          const record = JSON.parse(raw);
-          if (typeof record?.name === "string" && typeof record.text === "string" && record.settings) {
-            records.push({ ...record, key, raw });
-          }
-        } catch {
-          // A single unreadable record should not hide the other decks.
-        }
-      }
+      records = readLibrary();
     } catch {
       libraryStatus.textContent = "このブラウザーでは教材の保存領域を利用できません。";
     }
-    records.sort((a, b) => b.updated - a.updated);
+    exportLibrary.disabled = !records.length;
     byId("library-empty").hidden = records.length > 0;
     for (const record of records) {
       const item = document.createElement("li");
