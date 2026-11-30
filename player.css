@@ -50,7 +50,8 @@
 }
 
 #player .fp-question { font-size: 1em; font-weight: 750; }
-#player .fp-answer { margin-top: 0.28em; }
+#player .fp-revealed .fp-question { font-size: clamp(16px, 0.44em, 84px); }
+#player .fp-answer { margin-top: clamp(10px, 0.14em, 36px); }
 #player .fp-answer-label {
   display: block;
   margin-bottom: 0.32em;
@@ -58,7 +59,7 @@
   font-size: clamp(14px, 0.19em, 30px);
   font-weight: 650;
 }
-#player .fp-answer-text { color: #225954; font-size: 0.65em; font-weight: 700; }
+#player .fp-answer-text { color: #225954; font-size: 1em; font-weight: 750; }
 
 #player .fp-toolbar {
   display: flex;

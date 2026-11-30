@@ -80,7 +80,8 @@
       const width = stage.clientWidth;
       const height = stage.clientHeight;
       let low = 16;
-      let high = Math.max(low, Math.floor(Math.min(220, width * 0.26, height * 0.56)));
+      const maxSize = answer.hidden ? 220 : 300;
+      let high = Math.max(low, Math.floor(Math.min(maxSize, width * 0.26, height * 0.56)));
       while (low < high) {
         const size = Math.ceil((low + high) / 2);
         copy.style.fontSize = size + 'px';
@@ -98,6 +99,7 @@
     function render() {
       question.textContent = finished ? 'おわり' : deck[index].question;
       answer.hidden = finished || !revealed;
+      copy.classList.toggle('fp-revealed', !answer.hidden);
       answerText.textContent = answer.hidden ? '' : deck[index].answer;
       position.textContent = (finished ? deck.length : index + 1) + ' / ' + deck.length;
       position.setAttribute('aria-label', deck.length + '枚中' + (finished ? deck.length : index + 1) + '枚目');
