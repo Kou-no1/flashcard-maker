@@ -108,6 +108,13 @@ select:disabled { background-color: #f8f8fa; color: #777183; }
 .library-list li { display: flex; align-items: center; gap: 8px; padding-block: 10px; border-top: 1px solid var(--line); }
 .library-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .library-list .small { display: block; }
+.library-transfer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; }
+.library-transfer .file-picker { margin-block: 4px; }
+.deck-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 480px) {
+  .library-list li { flex-wrap: wrap; }
+  .library-list li > span { flex-basis: 100%; }
+}
 #save-dialog { width: min(420px, 92vw); }
 #save-form { margin-top: 16px; }
 #deck-name { display: block; width: 100%; margin-top: 6px; padding: 9px 12px; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }

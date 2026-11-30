@@ -22,6 +22,7 @@
   let fileVersion = 0;
   let excelLibrary;
   const storagePrefix = "manabitane.flashcard-maker.deck.v1.";
+  const fileFormat = "manabitane.flashcard-maker";
   const saveDialog = byId("save-dialog");
   const deckName = byId("deck-name");
   let openedDeck = null;
@@ -34,6 +35,76 @@
       answer: byId("answer-mode").value,
     };
   }
+
+  function storeDeck(key, name, text, settings, count) {
+    const record = { name, text, settings, count, updated: Date.now() };
+    const raw = JSON.stringify(record);
+    localStorage.setItem(key, raw);
+    return { ...record, key, raw };
+  }
+
+  function exportDeck(record) {
+    const { name, text, settings } = record;
+    const payload = { format: fileFormat, version: 1, name, text, settings };
+    const file = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "教材-" + name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_") + ".flashcard.json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function readDeckFile(text) {
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error("ファイルを読み取れません。書き出した .flashcard.json ファイルを選んでください。");
+    }
+    if (data?.format !== fileFormat) {
+      throw new Error("フラッシュ型教材メーカーで書き出したファイルを選んでください。");
+    }
+    if (data.version !== 1) {
+      throw new Error("この形式には対応していません。書き出したブラウザーで教材を開き、もう一度書き出してください。");
+    }
+    const name = typeof data.name === "string" ? data.name.trim() : "";
+    const { speed, order, answer } = data.settings ?? {};
+    if (!name || name.length > 80 || typeof data.text !== "string" ||
+        !["manual", "2", "3", "5"].includes(speed) ||
+        !["input", "random"].includes(order) ||
+        !["manual", "1", "2", "3", "hidden"].includes(answer)) {
+      throw new Error("ファイルの教材名や再生設定を読み取れません。元の教材をもう一度書き出してください。");
+    }
+    const { cards, errors } = window.CardInput.parseText(data.text);
+    if (!cards.length || errors.length) {
+      throw new Error("ファイルのカード一覧を読み取れません。元の教材をもう一度書き出してください。");
+    }
+    return { name, text: data.text, settings: { speed, order, answer }, count: cards.length };
+  }
+
+  byId("deck-file").addEventListener("change", async event => {
+    const input = event.currentTarget;
+    const file = input.files[0];
+    if (!file) return;
+    input.disabled = true;
+    libraryStatus.textContent = "教材ファイルを読み込んでいます…";
+    try {
+      const { name, text, settings, count } = readDeckFile(await file.text());
+      storeDeck(storagePrefix + crypto.randomUUID(), name, text, settings, count);
+      libraryStatus.textContent = "「" + name + "」を新しい教材として追加しました。";
+      renderLibrary();
+    } catch (error) {
+      libraryStatus.textContent = error instanceof DOMException
+        ? "ファイルを保存できませんでした。ファイルの場所やブラウザーの保存設定を確認してください。"
+        : error.message;
+    } finally {
+      input.value = "";
+      input.disabled = false;
+    }
+  });
 
   function renderLibrary() {
     const list = byId("library-list");
@@ -72,6 +143,12 @@
       open.textContent = "開く";
       open.setAttribute("aria-label", record.name + "を開く");
       open.onclick = () => openSavedDeck(record);
+      const download = document.createElement("button");
+      download.type = "button";
+      download.className = "secondary-action";
+      download.textContent = "書き出す";
+      download.setAttribute("aria-label", record.name + "を書き出す");
+      download.onclick = () => exportDeck(record);
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "secondary-action";
@@ -93,7 +170,10 @@
           libraryStatus.textContent = "教材を削除できませんでした。";
         }
       };
-      item.append(label, open, remove);
+      const actions = document.createElement("div");
+      actions.className = "deck-actions";
+      actions.append(open, download, remove);
+      item.append(label, actions);
       list.append(item);
     }
   }
@@ -148,10 +228,7 @@
         byId("save-error").textContent = "別のタブで教材が変更されました。別の名前で保存できます。";
         return;
       }
-      const record = { name, text: source.value, settings: playbackSettings(), count: deck.cards.length, updated: Date.now() };
-      const raw = JSON.stringify(record);
-      localStorage.setItem(key, raw);
-      openedDeck = { ...record, key, raw };
+      openedDeck = storeDeck(key, name, source.value, playbackSettings(), deck.cards.length);
       saveDialog.close();
       byId("saved-message").textContent = "「" + name + "」を保存しました。";
       renderLibrary();

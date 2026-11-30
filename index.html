@@ -107,7 +107,10 @@
       </section>
       <section id="library" class="panel settings-panel" aria-labelledby="library-heading" tabindex="-1">
         <div class="panel-title"><span class="title-icon"><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg></span><h2 id="library-heading">保存した教材</h2></div>
-        <p class="field-hint">このブラウザーに保存します。閲覧データを消すと、保存した教材も消えます。</p>
+        <div class="library-transfer">
+          <p class="field-hint">このブラウザーに保存します。別の端末へ移すときは、教材ごとにファイルを書き出せます。</p>
+          <label class="file-picker">教材ファイルを読み込む<input type="file" id="deck-file" accept=".json,application/json"></label>
+        </div>
         <p id="library-status" role="status" class="small"></p>
         <p id="library-empty" class="muted small">保存した教材はまだありません。</p>
         <ul id="library-list" class="library-list"></ul>
