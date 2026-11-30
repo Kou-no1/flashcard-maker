@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>プライバシーポリシー | フラッシュ型教材メーカー</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .privacy { max-width: 760px; }
+    .privacy section + section { margin-top: 1.5rem; }
+    .privacy section p { margin-top: .5rem; line-height: 1.8; }
+  </style>
+</head>
+<body>
+  <main class="workspace privacy">
+    <div class="intro">
+      <h1>プライバシーポリシー</h1>
+      <p>フラッシュ型教材メーカーで扱うデータについて</p>
+    </div>
+    <div class="panel">
+      <section>
+        <h2>ブラウザーに保存する場合</h2>
+        <p>ログインせずに作成・編集した教材は、ブラウザー内で処理します。「教材を保存」を押すと、教材名、問題と答え、再生設定をそのブラウザーに保存します。保存済み教材の「削除」や、ブラウザーのサイトデータの消去で削除できます。</p>
+      </section>
+      <section>
+        <h2>Googleアカウントで同期する場合</h2>
+        <p>Googleログインは任意です。同期には、Googleから取得したアカウント識別子とメールアドレスを使用します。識別子は教材をアカウントごとに分けるため、メールアドレスは同期先の表示に使います。GoogleのGmail、ドライブ、連絡先へのアクセスはリクエストしません。</p>
+        <p>同期する教材の名前、問題と答え、再生設定、更新情報は、GoogleのFirebase AuthenticationとCloud Firestoreを使って扱い、教材はCloud Firestoreの東京リージョンに保存します。既存のブラウザー保存分は、確認操作のあとで同期に追加されます。同期した教材は、同じGoogleアカウントでログインしたブラウザーから開けます。</p>
+      </section>
+      <section>
+        <h2>同期データの削除</h2>
+        <p>同期した教材を削除するには、保存に使ったGoogleアカウントでログインし、教材一覧で「削除」を選びます。ブラウザーから同期に追加した教材を削除すると、再取り込みを防ぐため、教材の識別子と削除済みの記録が残ります。</p>
+        <p>アカウントにひも付く同期データや認証情報の削除を希望する場合は、下記の連絡先へご連絡ください。</p>
+      </section>
+      <section>
+        <h2>お問い合わせ</h2>
+        <p><a href="mailto:info.manabitane@gmail.com">info.manabitane@gmail.com</a></p>
+      </section>
+    </div>
+    <p class="field-hint"><a href="./">フラッシュ型教材メーカーに戻る</a></p>
+  </main>
+</body>
+</html>
