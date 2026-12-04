@@ -12,6 +12,8 @@
   <script defer src="player.js"></script>
   <script defer src="firebase-config.js"></script>
   <script defer src="editor.js"></script>
+<link rel="stylesheet" href="https://manabitane.jp/portal/share.css">
+<script defer src="https://manabitane.jp/portal/share.js"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -131,7 +133,8 @@
         <ul id="library-list" class="library-list"></ul>
       </section>
     </div>
-    <footer class="workspace app-footer"><a href="privacy.html">プライバシーポリシー</a></footer>
+    <footer class="workspace app-footer"><button type="button" class="mb-share" data-share-url="https://manabitane.jp/flashcard-maker/" data-share-title="フラッシュ型教材メーカー" data-share-kind="material" hidden>この教材を共有</button>
+<a href="privacy.html">プライバシーポリシー</a></footer>
   </main>
   <section id="player" hidden></section>
   <dialog id="save-dialog" aria-labelledby="save-title">
